@@ -1,8 +1,9 @@
+
 module colortonote (
     input wire [11:0] color,
     output reg [4:0] note
 );
-    always @(*) begin
+    always @(color) begin
         case (color)
             12'h8C0: note = 5'b00001;
             12'hBC0: note = 5'b00010;
