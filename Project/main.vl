@@ -1,108 +1,135 @@
 `default_nettype none
 
-// =====================================================================
-//  MAIN - template to fill in yourself
-//  Do the steps in order. Each TODO says what goes there.
-//  The finished version is in Project/main.vl if you get stuck.
-// =====================================================================
-
 module tt_um_polychips (
   input  wire [7:0] ui_in,    // buttons
   output wire [7:0] uo_out,   // VGA
   input  wire [7:0] uio_in,
-  output wire [7:0] uio_out,  // speaker goes here
+  output wire [7:0] uio_out,  // speaker on bit 7
   output wire [7:0] uio_oe,
   input  wire       ena,
   input  wire       clk,      // 25.175 MHz
   input  wire       rst_n     // reset when 0
 );
 
-  // Most team modules reset when reset = 1, but the chip gives rst_n (reset when 0).
-  // TODO 0: make a wire called reset that is the opposite of rst_n.
+  // TODO 0: active-high reset for the team modules
+  wire reset = ~rst_n;
 
-
-  // -------------------------------------------------------------------
   // STEP 1: VGA timing
-  // -------------------------------------------------------------------
   wire hsync, vsync, video_active;
   wire [9:0] pix_x, pix_y;
 
-  // TODO 1: place hvsync_generator (look at its ports in hvsync_generator.vl)
-  //         .clk, .reset, .hsync, .vsync, .display_on, .hpos, .vpos
+  hvsync_generator vga (
+    .clk(clk),
+    .reset(reset),
+    .hsync(hsync),
+    .vsync(vsync),
+    .display_on(video_active),
+    .hpos(pix_x),
+    .vpos(pix_y)
+  );
 
-
-  // -------------------------------------------------------------------
   // STEP 2: start screen or playing?
-  // -------------------------------------------------------------------
-  reg playing;
+    // STEP 2: playing comes from screen_sel (START/STOP live there)
+  wire playing;
 
-  // TODO 2: always @(posedge clk) block:
-  //         - reset        -> playing = 0
-  //         - ui_in[0] = 1 -> playing = 1   (START)
-  //         - ui_in[1] = 1 -> playing = 0   (STOP)
+  // STEP 3: the melody (temporary fixed list)
+  wire [6:0]  read_address;
+  reg  [11:0] list_data;
+  wire [6:0]  list_count = 7'd7;
 
+  always @(*) begin
+    case (read_address)
+      7'd0: list_data = 12'h28C;   // do3
+      7'd1: list_data = 12'h34B;   // re3
+      7'd2: list_data = 12'h43A;   // mi3
+      7'd3: list_data = 12'h53A;   // fa3
+      7'd4: list_data = 12'hA3A;   // sol3
+      7'd5: list_data = 12'hD56;   // la3
+      7'd6: list_data = 12'hFD6;   // si3
+      default: list_data = 12'h000;
+    endcase
+  end
 
-  // -------------------------------------------------------------------
-  // STEP 3: the melody (list of colours)
-  // -------------------------------------------------------------------
-  wire [6:0]  read_address;          // which colour readcolor wants
-  reg  [11:0] list_data;             // the colour at that address
-  wire [6:0]  list_count = 7'd7;     // how many colours in the list
-
-  // TODO 3: always @(*) with a case on read_address
-  //         0 -> 12'h28C (do3), 1 -> 12'h34B (re3), ... (colours from colortonote.vl)
-  //         default -> 12'h000
-
-
-  // -------------------------------------------------------------------
   // STEP 4: play through the list
-  // -------------------------------------------------------------------
   wire [11:0] play_color;
   wire        play_valid;
 
-  // TODO 4: place readcolor, with #(.CLK_HZ(25175000))
-  //         .clk, .reset, .play_enable(playing), .list_count, .list_data,
-  //         .read_address, .play_color, .play_valid
+  readcolor #(.CLK_HZ(25175000)) reader (
+    .clk(clk),
+    .reset(reset),
+    .play_enable(playing),
+    .list_count(list_count),
+    .list_data(list_data),
+    .read_address(read_address),
+    .play_color(play_color),
+    .play_valid(play_valid)
+  );
 
-
-  // -------------------------------------------------------------------
   // STEP 5: colour -> note -> sound
-  // -------------------------------------------------------------------
   wire [4:0] note;
   wire       speaker;
 
-  // TODO 5a: place colortonote   (.color(play_color), .note(note))
-  // TODO 5b: place counter       (.clk, .reset, .note, .out(speaker))
+  colortonote c2n (
+    .color(play_color),
+    .note(note)
+  );
 
+  counter sound (
+    .clk(clk),
+    .reset(reset),
+    .note(note),
+    .out(speaker)
+  );
 
-  // -------------------------------------------------------------------
   // STEP 6: the screens
-  // -------------------------------------------------------------------
   wire [1:0] start_R, start_G, start_B;
 
-  // TODO 6a: place start_screen  (.clk, .rst_n, .pix_x, .pix_y, .video_active, .R, .G, .B)
+  start_screen start (
+    .clk(clk),
+    .rst_n(rst_n),
+    .pix_x(pix_x),
+    .pix_y(pix_y),
+    .video_active(video_active),
+    .R(start_R),
+    .G(start_G),
+    .B(start_B)
+  );
 
-  // TODO 6b: play screen = whole screen in play_color.
-  //          play_color is 4 bits red, 4 green, 4 blue -> keep the top 2 bits of each:
-  //          red = play_color[11:10], green = play_color[7:6], blue = play_color[3:2]
-  //          (black when video_active is 0)
-  wire [1:0] play_R;
-  wire [1:0] play_G;
-  wire [1:0] play_B;
+  wire [1:0] play_R = video_active ? play_color[11:10] : 2'b00;
+  wire [1:0] play_G = video_active ? play_color[7:6]   : 2'b00;
+  wire [1:0] play_B = video_active ? play_color[3:2]   : 2'b00;
+  
+    // Grid screen (also handles START/STOP -> playing)
+  wire [1:0] grid_R, grid_G, grid_B;
 
-  // TODO 6c: choose: playing ? play colours : start colours
-  wire [1:0] R;
-  wire [1:0] G;
-  wire [1:0] B;
+  screen_sel grid (
+    .clk(clk),
+    .rst_n(rst_n),
+    .pix_x(pix_x),
+    .pix_y(pix_y),
+    .video_active(video_active),
+    .btn_start(ui_in[0]),
+    .btn_stop(ui_in[1]),
+    .btn_up(ui_in[2]),
+    .btn_down(ui_in[3]),
+    .btn_left(ui_in[4]),
+    .btn_right(ui_in[5]),
+    .btn_sel(ui_in[6]),
+    .btn_rst(ui_in[7]),
+    .playing(playing),
+    .R(grid_R),
+    .G(grid_G),
+    .B(grid_B)
+  );
 
+  wire [1:0] R = playing ? play_R : start_R;
+  wire [1:0] G = playing ? play_G : start_G;
+  wire [1:0] B = playing ? play_B : start_B;
 
-  // -------------------------------------------------------------------
   // STEP 7: pins
-  // -------------------------------------------------------------------
-  // TODO 7a: uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
-  // TODO 7b: uio_out = speaker on bit 7, zeros elsewhere
-  // TODO 7c: uio_oe  = 8'b1000_0000   (only bit 7 is an output)
+  assign uo_out  = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
+  assign uio_out = {speaker, 7'b0};
+  assign uio_oe  = 8'b1000_0000;
 
-  wire _unused_ok = &{ena, ui_in[7:2], uio_in, play_valid};
-
+  wire _unused_ok = &{ena, uio_in, play_valid, grid_R, grid_G, grid_B};
 endmodule
