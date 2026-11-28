@@ -1,30 +1,29 @@
 `ifndef SCREEN_SEL
 `define SCREEN_SEL
 
-module sel_vga (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+module screen_sel (
+    input  wire       clk,
+    input  wire       rst_n,
+    input  wire [9:0] pix_x,
+    input  wire [9:0] pix_y,
+    input  wire       video_active,
+    input  wire       inp_u,      // ui_in[0]
+    input  wire       inp_d,      // ui_in[1]
+    input  wire       inp_l,      // ui_in[2]
+    input  wire       inp_r,      // ui_in[3]
+    input  wire       inp_sel,    // ui_in[4]
+    input  wire       inp_rst,    // ui_in[5]
+    input  wire       inp_start,  // ui_in[6]
+    input  wire       inp_stop,   // ui_in[7]
+    output wire [1:0] R,
+    output wire [1:0] G,
+    output wire [1:0] B,
+    output wire       audio
 );
 
-// Audio on uio[7] (TT Audio Pmod pin), the other uio pins unused.
-  wire audio;
-  assign uio_out = {audio, 7'b0};
-  assign uio_oe  = 8'b1000_0000;
 
-  wire hsync;
-  wire vsync;
-  wire [1:0] R;
-  wire [1:0] G;
-  wire [1:0] B;
-  wire video_active;
-  wire [9:0] pix_x;
-  wire [9:0] pix_y;
+
+  
   reg [9:0] cur_x;           // where the box is (driven by the buttons)
   reg [9:0] cur_y;
   wire [4:0] cell_x = (pix_x[4:0]);
@@ -46,29 +45,10 @@ module sel_vga (
   reg [4:0] col_notes [0:5];    // the 6 notes of the playhead column
   reg [2:0] arp_idx;            // which of the 6 notes is sounding now
  
-  assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
-  hvsync_generator vga_sync_gen (
-      .clk(clk),
-      .reset(~rst_n),
-      .hsync(hsync),
-      .vsync(vsync),
-      .display_on(video_active),
-      .hpos(pix_x),
-      .vpos(pix_y)
-  );
-
-  wire inp_u = ui_in[0];
-  wire inp_d = ui_in[1];
-  wire inp_l = ui_in[2];
-  wire inp_r = ui_in[3];
-  wire inp_sel = ui_in[4];
-  wire inp_rst = ui_in[5];
-  wire inp_start = ui_in[6];
-  wire inp_stop  = ui_in[7];
+ 
 
 
-reg playing;
   always @(posedge clk) begin
    if (!rst_n) begin
       playing   <= 1'b0;
@@ -98,8 +78,6 @@ reg playing;
       end
 
       // Free trick: copy the note when the screen draws the playhead cell
-      if (video_active && pix_row == play_row && pix_col == play_col)
-               // Free trick: copy the 6 notes while the screen draws the playhead column
       if (video_active && pix_col == play_col)
          col_notes[pix_row] <= grid_mem[{pix_row, pix_col}];
 
@@ -118,7 +96,6 @@ end
   wire r_rise = r_sync[1] & ~r_prev;
   wire sel_rise = sel_sync[1] & ~sel_prev;
 
-  wire _unused_ok = &{ena, uio_in, ui_in[7:6], inp_rst};
 
   
 
