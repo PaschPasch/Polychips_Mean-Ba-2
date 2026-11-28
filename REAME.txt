@@ -1,0 +1,43 @@
+Bonjour, ici on décrit le projet :
+
+Le but : faire une appli avec une couleur pour chaque note.
+
+Do = bleu foncé
+Do# = bleu clair
+Ré = cyan
+Ré# = turquoise
+Mi = vert
+Fa = vert clair
+Fa# = jaune
+Sol = orange
+Sol# = rouge orange
+La = rouge
+La# = rose
+Si = violet
+
+En Verilog, on peut donner un nombre à chaque note et associer la couleur :
+
+```verilog
+module note_couleur(
+    input wire [3:0] note,
+    output reg [23:0] couleur
+);
+    always @(*) begin
+        case (note)
+            4'd0: couleur = 24'h00008B; // Do : bleu foncé
+            4'd1: couleur = 24'h4169E1; // Do# : bleu clair
+            4'd2: couleur = 24'h00BFFF; // Ré : cyan
+            4'd3: couleur = 24'h40E0D0; // Ré# : turquoise
+            4'd4: couleur = 24'h00FF00; // Mi : vert
+            4'd5: couleur = 24'h90EE90; // Fa : vert clair
+            4'd6: couleur = 24'hFFFF00; // Fa# : jaune
+            4'd7: couleur = 24'hFFA500; // Sol : orange
+            4'd8: couleur = 24'hFF4500; // Sol# : rouge orange
+            4'd9: couleur = 24'hFF0000; // La : rouge
+            4'd10: couleur = 24'hFF69B4; // La# : rose
+            4'd11: couleur = 24'h800080; // Si : violet
+            default: couleur = 24'h000000;
+        endcase
+    end
+endmodule
+```
