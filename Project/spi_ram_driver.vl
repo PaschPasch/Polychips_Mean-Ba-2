@@ -1,0 +1,34 @@
+`ifndef SPI_RAM_DRIVER
+`define SPI_RAM_DRIVER
+
+module spi_ram_ctrl (
+    input  wire        clk,
+    input  wire        rst_n,
+
+    // Interface with the rest of your design
+    input  wire        start,     // 1 for one cycle: start a write
+    input  wire [23:0] addr,      // where to write
+    input  wire [7:0]  wdata,     // what to write
+    output wire        busy,      // 1 while a transaction is running
+
+    // Interface with the RAM chip
+    output reg         spi_cs_n,  // chip select, active low
+    output reg         spi_sck,   // SPI clock
+    output wire        spi_mosi   // data to the RAM
+);
+
+  // ---- States ----
+  localparam IDLE = 3'd0;
+  localparam CMD  = 3'd1;
+  localparam ADDR = 3'd2;
+  localparam DATA = 3'd3;
+  localparam DONE = 3'd4;
+
+  reg [2:0] state;
+
+  assign busy = (state != IDLE);
+
+  // ... your logic goes here ...
+
+endmodule
+`endif
