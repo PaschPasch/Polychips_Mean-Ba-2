@@ -39,12 +39,12 @@ module sel_vga (
       .vpos(pix_y)
   );
 
-  wire inp_u = ui_in[7];
-  wire inp_d = ui_in[6];
-  wire inp_l = ui_in[5];
-  wire inp_r = ui_in[4];
-  wire inp_sel = ui_in[3];
-  wire inp_rst = ui_in[2];
+  wire inp_u = ui_in[0];
+  wire inp_d = ui_in[1];
+  wire inp_l = ui_in[2];
+  wire inp_r = ui_in[3];
+  wire inp_sel = ui_in[4];
+  wire inp_rst = ui_in[5];
 
   reg [1:0] u_sync, d_sync, l_sync, r_sync;   // synchroniseurs pour les entrées externes
   reg       u_prev, d_prev, l_prev, r_prev;   // valeur au cycle précédent
@@ -54,10 +54,10 @@ module sel_vga (
   wire l_rise = l_sync[1] & ~l_prev;
   wire r_rise = r_sync[1] & ~r_prev;
 
-  wire _unused_ok = &{ena, uio_in, ui_in[1:0], inp_sel, inp_rst};
+  wire _unused_ok = &{ena, uio_in, ui_in[6:7], inp_sel, inp_rst};
 
   always @(posedge clk) begin
-     if (!rst_n) begin
+     if (!rst_n || inp_rst) begin
         cur_x  <= 0;  cur_y  <= 0;
         u_prev <= 0;  d_prev <= 0;  l_prev <= 0;  r_prev <= 0;
      end else begin
@@ -71,10 +71,10 @@ module sel_vga (
         l_prev <= l_sync[1];
         r_prev <= r_sync[1];
 
-        if (u_rise && cur_y >= 10'd24)
-            cur_y <= cur_y - 10'd24;              // up = smaller y
-        else if (d_rise && cur_y <= 10'd480 - 10'd48)
-            cur_y <= cur_y + 10'd24;
+        if (u_rise && cur_y >= 10'd60)
+            cur_y <= cur_y - 10'd60;              // up = smaller y
+        else if (d_rise && cur_y <= 10'd480 - 10'd120)
+            cur_y <= cur_y + 10'd60;
         else if (l_rise && cur_x >= 10'd32)
             cur_x <= cur_x - 10'd32;
         else if (r_rise && cur_x <= 10'd640 - 10'd64)
@@ -82,20 +82,20 @@ module sel_vga (
     end   
 end
 
-wire in_box = video_active
-             && pix_x >= cur_x && pix_x < cur_x + 10'd32
-             && pix_y >= cur_y && pix_y < cur_y + 10'd24;
+wire in_box    = pix_x >= cur_x       && pix_x < cur_x + 10'd32
+              && pix_y >= cur_y       && pix_y < cur_y + 10'd60;
 
-  assign R = in_box ? 2'b11 : 2'b00;
-  assign G = in_box ? 2'b11 : 2'b00;
-  assign B = in_box ? 2'b11 : 2'b00;
+wire inner_box = pix_x >= cur_x + 10'd4 && pix_x < cur_x + 10'd28
+              && pix_y >= cur_y + 10'd4 && pix_y < cur_y + 10'd56;
 
+wire border    = in_box && !inner_box;
 
+wire grid_line = (pix_x[4:0] == 0) || (pix_y % 60 == 0);
+
+assign R = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00 : 2'b11;
+assign G = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00 : 2'b11;
+assign B = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00: 2'b11;
+ 
 endmodule
-
-  
-
-  
-  
-  
 `endif
+
