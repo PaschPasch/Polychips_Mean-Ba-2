@@ -18,14 +18,16 @@ module sel_vga (
 
   wire hsync;
   wire vsync;
-  reg [1:0] R;
-  reg [1:0] G;
-  reg [1:0] B;
+  wire [1:0] R;
+  wire [1:0] G;
+  wire [1:0] B;
   wire video_active;
   wire [9:0] pix_x;
   wire [9:0] pix_y;
   reg [9:0] cur_x;           // where the box is (driven by the buttons)
   reg [9:0] cur_y;
+  wire [4:0] cell_x = (pix_x[4:0]);
+  wire [5:0] cell_y = (pix_y % 60);
  
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
@@ -46,15 +48,19 @@ module sel_vga (
   wire inp_sel = ui_in[4];
   wire inp_rst = ui_in[5];
 
-  reg [1:0] u_sync, d_sync, l_sync, r_sync;   // synchroniseurs pour les entrées externes
-  reg       u_prev, d_prev, l_prev, r_prev;   // valeur au cycle précédent
+  reg [1:0] u_sync, d_sync, l_sync, r_sync, sel_sync;   // synchroniseurs pour les entrées externes
+  reg       u_prev, d_prev, l_prev, r_prev, sel_prev;   // valeur au cycle précédent
  
   wire u_rise = u_sync[1] & ~u_prev;
   wire d_rise = d_sync[1] & ~d_prev;
   wire l_rise = l_sync[1] & ~l_prev;
   wire r_rise = r_sync[1] & ~r_prev;
+  wire sel_rise = sel_sync[1] & ~sel_prev;
 
-  wire _unused_ok = &{ena, uio_in, ui_in[6:7], inp_sel, inp_rst};
+  wire _unused_ok = &{ena, uio_in, ui_in[7:6], inp_rst};
+
+  reg [4:0] sel_note;
+  
 
   always @(posedge clk) begin
      if (!rst_n || inp_rst) begin
@@ -66,10 +72,12 @@ module sel_vga (
         d_sync <= {d_sync[0], inp_d};
         l_sync <= {l_sync[0], inp_l};
         r_sync <= {r_sync[0], inp_r};
+        sel_sync <= {sel_sync[0], inp_sel};
         u_prev <= u_sync[1];
         d_prev <= d_sync[1];
         l_prev <= l_sync[1];
         r_prev <= r_sync[1];
+        sel_prev <= sel_sync[1];
 
         if (u_rise && cur_y >= 10'd60)
             cur_y <= cur_y - 10'd60;              // up = smaller y
@@ -79,6 +87,8 @@ module sel_vga (
             cur_x <= cur_x - 10'd32;
         else if (r_rise && cur_x <= 10'd640 - 10'd64)
             cur_x <= cur_x + 10'd32;
+        if (sel_rise)
+            sel_note <= (sel_note == 5'd24) ? 5'd1 : sel_note + 5'd1;
     end   
 end
 
@@ -90,20 +100,54 @@ wire inner_box = pix_x >= cur_x + 10'd4 && pix_x < cur_x + 10'd28
 
 wire border    = in_box && !inner_box;
 
-wire grid_line = (pix_x[4:0] == 0) || (pix_y % 60 == 0);
+wire grid_line = (cell_x == 0) || (cell_y == 0);
+wire in_digit = cell_x >= 5'd8  && cell_x < 5'd24
+             && cell_y >= 6'd22 && cell_y < 6'd38;
 
-assign R = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00 : 2'b11;
-assign G = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00 : 2'b11;
-assign B = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00: 2'b11;
- 
+wire [4:0] dx = cell_x - 5'd8;    // 0..15 inside the digit
+wire [5:0] dy = cell_y - 6'd22;   // 0..15 inside the digit
 
+wire [2:0] dig_col = dx[3:1];     // 0..7 : column of the 8x8 digit
+wire [2:0] dig_row = dy[3:1];     // 0..7 : row of the 8x8 digit
+
+wire [5:0] rgb;
+wire octave, empty;
+
+note_color nc (
+    .note  (in_box ? sel_note : 5'd0),   // cursor cell: the note; elsewhere: empty
+    .rgb   (rgb),
+    .octave(octave),
+    .empty (empty)
+);
+reg [7:0] digit_bits;
+always @(*) begin
+  case ({octave, dig_row})
+    // "1"
+    {1'b0, 3'd0}: digit_bits = 8'b00011000;
+    {1'b0, 3'd1}: digit_bits = 8'b00111000;
+    {1'b0, 3'd2}: digit_bits = 8'b01111000;
+    {1'b0, 3'd3}: digit_bits = 8'b00011000;
+    {1'b0, 3'd4}: digit_bits = 8'b00011000;
+    {1'b0, 3'd5}: digit_bits = 8'b00011000;
+    {1'b0, 3'd6}: digit_bits = 8'b01111110;
+    // "2"
+    {1'b1, 3'd0}: digit_bits = 8'b00111100;
+    {1'b1, 3'd1}: digit_bits = 8'b01100110;
+    {1'b1, 3'd2}: digit_bits = 8'b00000110;
+    {1'b1, 3'd3}: digit_bits = 8'b00001100;
+    {1'b1, 3'd4}: digit_bits = 8'b00110000;
+    {1'b1, 3'd5}: digit_bits = 8'b01100000;
+    {1'b1, 3'd6}: digit_bits = 8'b01111110;
+    default:      digit_bits = 8'b00000000;   // row 7: empty
+  endcase
+end
+
+wire digit_pixel = in_digit && !empty && digit_bits[7 - dig_col];
+
+assign R = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[5:4] : 2'b11;
+assign G = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[3:2] : 2'b11;
+assign B = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 :  grid_line ? 2'b00 : !empty ? rgb[1:0] : 2'b11;
 
 endmodule
-
-  
-
-  
-  
-  
 `endif
 
