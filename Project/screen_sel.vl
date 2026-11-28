@@ -75,6 +75,7 @@ reg playing;
   always @(posedge clk) begin
      if (!rst_n || inp_rst) begin
         cur_x  <= 0;  cur_y  <= 0;
+        sel_prev <= 0;  sel_note <= 0;
         u_prev <= 0;  d_prev <= 0;  l_prev <= 0;  r_prev <= 0;
      end else begin
         // 2 bascules en série : évite la métastabilité sur un bouton asynchrone
