@@ -1,14 +1,11 @@
-`ifndef SPI_RAM_DRIVER
-`define SPI_RAM_DRIVER
-
 module spi_ram_ctrl (
     input  wire        clk,
     input  wire        rst_n,
 
     // Interface with the rest of your design
     input  wire        start,     // 1 for one cycle: start a write
-    input  wire [23:0] addr,      // where to write
-    input  wire [7:0]  wdata,     // what to write
+    input  wire [23:0] addr,      // where to write   (keep stable while busy)
+    input  wire [7:0]  wdata,     // what to write    (keep stable while busy)
     output wire        busy,      // 1 while a transaction is running
 
     // Interface with the RAM chip
@@ -24,11 +21,71 @@ module spi_ram_ctrl (
   localparam DATA = 3'd3;
   localparam DONE = 3'd4;
 
-  reg [2:0] state;
+  reg [2:0]  state;
+  reg [23:0] shreg;     // shift register: the bit being sent is always shreg[23]
+  reg [4:0]  bit_cnt;   // bits left to send in the current state, minus 1
 
-  assign busy = (state != IDLE);
+  assign busy     = (state != IDLE);
+  assign spi_mosi = shreg[23];
 
-  // ... your logic goes here ...
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      state    <= IDLE;
+      spi_cs_n <= 1'b1;
+      spi_sck  <= 1'b0;
+      shreg    <= 24'd0;
+      bit_cnt  <= 5'd0;
+    end else begin
+      case (state)
+
+        IDLE: begin
+          spi_cs_n <= 1'b1;
+          spi_sck  <= 1'b0;
+          if (start) begin
+            shreg    <= {8'h02, 16'h0000};   // write command, in the top 8 bits
+            bit_cnt  <= 5'd7;                // 8 bits to send
+            spi_cs_n <= 1'b0;                // select the RAM
+            state    <= CMD;
+          end
+        end
+
+        CMD, ADDR, DATA: begin
+          spi_sck <= ~spi_sck;               // SCK toggles every cycle
+
+          if (spi_sck) begin                 // SCK is 1 and is about to fall:
+                                             // the RAM has read the bit, move on
+            if (bit_cnt == 0) begin          // last bit of this state
+              case (state)
+                CMD: begin
+                  shreg   <= addr;           // 24 address bits
+                  bit_cnt <= 5'd23;
+                  state   <= ADDR;
+                end
+                ADDR: begin
+                  shreg   <= {wdata, 16'h0000};  // data byte, in the top 8 bits
+                  bit_cnt <= 5'd7;
+                  state   <= DATA;
+                end
+                default: begin               // DATA
+                  state   <= DONE;
+                end
+              endcase
+            end else begin
+              shreg   <= shreg << 1;         // next bit moves into shreg[23]
+              bit_cnt <= bit_cnt - 1'b1;
+            end
+          end
+        end
+
+        DONE: begin
+          spi_sck  <= 1'b0;
+          spi_cs_n <= 1'b1;                  // end of the transaction
+          state    <= IDLE;
+        end
+
+        default: state <= IDLE;
+      endcase
+    end
+  end
 
 endmodule
-`endif
