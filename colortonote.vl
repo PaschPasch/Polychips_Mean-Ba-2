@@ -1,0 +1,34 @@
+module colortonote (
+    input wire [11:0] color,
+    output reg [4:0] note
+);
+    always @(*) begin
+        case (color)
+            12'h8C0: note = 5'b00001;
+            12'hBC0: note = 5'b00010;
+            12'hDC1: note = 5'b00011;
+            12'hDA1: note = 5'b00100;
+            12'hE82: note = 5'b00101;
+            12'hE63: note = 5'b00110;
+            12'hE43: note = 5'b00111;
+            12'hE37: note = 5'b01000;
+            12'hE3C: note = 5'b01001;
+            12'hB3D: note = 5'b01010;
+            12'h63D: note = 5'b01011;
+            12'h34C: note = 5'b01100;
+            12'h28C: note = 5'b01101;
+            12'h36C: note = 5'b01110;
+            12'h34B: note = 5'b01111;
+            12'h33B: note = 5'b10000;
+            12'h43A: note = 5'b10001;
+            12'h53A: note = 5'b10010;
+            12'h639: note = 5'b10011;
+            12'hA3A: note = 5'b10100;
+            12'hC49: note = 5'b10101;
+            12'hD56: note = 5'b10110;
+            12'hE85: note = 5'b10111;
+            12'hFD6: note = 5'b11000;
+            default: note = 5'b00000;
+        endcase
+    end
+endmodule

@@ -16,7 +16,7 @@ Comment faire:
 
 Modules:
 Main -> 
-1) Donne une note à une couleur
+1) Donne une note à une couleur -> generates 5 bit code for note : croissant
 2) Notes
 3) Pose une couleur
 4) Sélectionne une couleur
