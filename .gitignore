@@ -4,3 +4,8 @@ couter.vl
 hello
 hello.vl
 my_design
+
+# Compiled simulation binaries (iverilog output)
+counter
+*.vvp
+*.vcd
