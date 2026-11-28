@@ -11,7 +11,7 @@ module tt_um_polychips (
   input  wire       rst_n     // reset when 0
 );
 
-  // TODO 0: active-high reset for the team modules
+  // STEP 0: active-high reset for the team modules
   wire reset = ~rst_n;
 
   // STEP 1: VGA timing
@@ -28,30 +28,36 @@ module tt_um_polychips (
     .vpos(pix_y)
   );
 
-  // STEP 2: start screen or playing?
-    // STEP 2: playing comes from screen_sel (START/STOP live there)
-  wire playing;
+  // STEP 2: START (ui_in[6]) / STOP (ui_in[7])
+  reg playing;
+  always @(posedge clk) begin
+    if (reset)         playing <= 1'b0;
+    else if (ui_in[6]) playing <= 1'b1;   // START
+    else if (ui_in[7]) playing <= 1'b0;   // STOP
+  end
 
-  // STEP 3: the melody (temporary fixed list)
-  wire [6:0]  read_address;
-  reg  [11:0] list_data;
-  wire [6:0]  list_count = 7'd7;
+  // STEP 3: the melody = a list of NOTE NUMBERS (1 = do2 ... 24 = si3)
+  //         (temporary fixed list, later it will come from the grid)
+  wire [6:0] read_address;
+  reg  [4:0] melody_note;
+  wire [6:0] list_count = 7'd7;
 
   always @(*) begin
     case (read_address)
-      7'd0: list_data = 12'h28C;   // do3
-      7'd1: list_data = 12'h34B;   // re3
-      7'd2: list_data = 12'h43A;   // mi3
-      7'd3: list_data = 12'h53A;   // fa3
-      7'd4: list_data = 12'hA3A;   // sol3
-      7'd5: list_data = 12'hD56;   // la3
-      7'd6: list_data = 12'hFD6;   // si3
-      default: list_data = 12'h000;
+      7'd0: melody_note = 5'd13;   // do3
+      7'd1: melody_note = 5'd15;   // re3
+      7'd2: melody_note = 5'd17;   // mi3
+      7'd3: melody_note = 5'd18;   // fa3
+      7'd4: melody_note = 5'd20;   // sol3
+      7'd5: melody_note = 5'd22;   // la3
+      7'd6: melody_note = 5'd24;   // si3
+      default: melody_note = 5'd0; // silence
     endcase
   end
 
-  // STEP 4: play through the list
-  wire [11:0] play_color;
+  // STEP 4: play through the list (readcolor has a 12-bit port:
+  //         the note goes in the bottom 5 bits, the rest is 0)
+  wire [11:0] play_word;
   wire        play_valid;
 
   readcolor #(.CLK_HZ(25175000)) reader (
@@ -59,20 +65,16 @@ module tt_um_polychips (
     .reset(reset),
     .play_enable(playing),
     .list_count(list_count),
-    .list_data(list_data),
+    .list_data({7'd0, melody_note}),
     .read_address(read_address),
-    .play_color(play_color),
+    .play_color(play_word),
     .play_valid(play_valid)
   );
 
-  // STEP 5: colour -> note -> sound
-  wire [4:0] note;
-  wire       speaker;
+  wire [4:0] note = play_word[4:0];   // the note being played (0 = silence)
 
-  colortonote c2n (
-    .color(play_color),
-    .note(note)
-  );
+  // STEP 5: note -> sound
+  wire speaker;
 
   counter sound (
     .clk(clk),
@@ -82,6 +84,7 @@ module tt_um_polychips (
   );
 
   // STEP 6: the screens
+  // start screen
   wire [1:0] start_R, start_G, start_B;
 
   start_screen start (
@@ -95,33 +98,22 @@ module tt_um_polychips (
     .B(start_B)
   );
 
-  wire [1:0] play_R = video_active ? play_color[11:10] : 2'b00;
-  wire [1:0] play_G = video_active ? play_color[7:6]   : 2'b00;
-  wire [1:0] play_B = video_active ? play_color[3:2]   : 2'b00;
-  
-    // Grid screen (also handles START/STOP -> playing)
-  wire [1:0] grid_R, grid_G, grid_B;
+  // play screen: whole screen in the note's colour (same colours as the grid)
+  wire [5:0] note_rgb;
+  wire       note_octave, note_empty;
 
-  screen_sel grid (
-    .clk(clk),
-    .rst_n(rst_n),
-    .pix_x(pix_x),
-    .pix_y(pix_y),
-    .video_active(video_active),
-    .btn_start(ui_in[0]),
-    .btn_stop(ui_in[1]),
-    .btn_up(ui_in[2]),
-    .btn_down(ui_in[3]),
-    .btn_left(ui_in[4]),
-    .btn_right(ui_in[5]),
-    .btn_sel(ui_in[6]),
-    .btn_rst(ui_in[7]),
-    .playing(playing),
-    .R(grid_R),
-    .G(grid_G),
-    .B(grid_B)
+  note_color play_col (
+    .note(note),
+    .rgb(note_rgb),
+    .octave(note_octave),
+    .empty(note_empty)
   );
 
+  wire [1:0] play_R = video_active ? note_rgb[5:4] : 2'b00;
+  wire [1:0] play_G = video_active ? note_rgb[3:2] : 2'b00;
+  wire [1:0] play_B = video_active ? note_rgb[1:0] : 2'b00;
+
+  // choose the screen
   wire [1:0] R = playing ? play_R : start_R;
   wire [1:0] G = playing ? play_G : start_G;
   wire [1:0] B = playing ? play_B : start_B;
@@ -131,5 +123,7 @@ module tt_um_polychips (
   assign uio_out = {speaker, 7'b0};
   assign uio_oe  = 8'b1000_0000;
 
-  wire _unused_ok = &{ena, uio_in, play_valid, grid_R, grid_G, grid_B};
+  wire _unused_ok = &{ena, ui_in[5:0], uio_in, play_valid, play_word[11:5],
+                      note_octave, note_empty};
+
 endmodule
