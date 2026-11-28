@@ -1,0 +1,23 @@
+module colorswap (
+    input wire [11:0] old_color,
+    input wire [11:0] color_list [0:23],
+    output reg [11:0] new_color
+);
+    integer i;
+    reg found;
+
+    always @(*) begin
+        found = 1'b0;
+        new_color = old_color;
+
+        for (i = 0; i < 24; i = i + 1) begin
+            if (!found && color_list[i] == old_color) begin
+                found = 1'b1;
+                if (i == 23)
+                    new_color = color_list[0];
+                else
+                    new_color = color_list[i + 1];
+            end
+        end
+    end
+endmodule
