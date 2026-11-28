@@ -12,9 +12,10 @@ module sel_vga (
     input  wire       rst_n     // reset_n - low to reset
 );
 
-  // Unused outputs assigned to 0.
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+// Audio on uio[7] (TT Audio Pmod pin), the other uio pins unused.
+  wire audio;
+  assign uio_out = {audio, 7'b0};
+  assign uio_oe  = 8'b1000_0000;
 
   wire hsync;
   wire vsync;
@@ -32,10 +33,18 @@ module sel_vga (
   wire [2:0] cur_row = cur_y / 80;      // ligne du curseur   (0..7)
   wire [4:0] pix_col = pix_x[9:5];      // colonne dessinée   (0..19)
   wire [2:0] pix_row = pix_y / 80;      // ligne dessinée     (0..7)
+  wire frame_start = (pix_x == 10'd0) && (pix_y == 10'd0);   // once per frame
 
   reg [4:0] grid_mem [0:255];
   reg       clearing;        // 1 pendant qu'on vide la mémoire
   reg [7:0] clr_addr;        // case en train d'être vidée
+  // ---- Playback ----
+  reg       playing;
+  reg [1:0] st_sync, sp_sync;   // synchronizers for start / stop
+  reg [3:0] tempo_cnt;          // counts frames: 15 frames = 1 step (4 notes/s)
+  reg [4:0] play_col;           // playhead column (0..19)
+  reg [4:0] col_notes [0:5];    // the 6 notes of the playhead column
+  reg [2:0] arp_idx;            // which of the 6 notes is sounding now
  
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
@@ -61,10 +70,44 @@ module sel_vga (
 
 reg playing;
   always @(posedge clk) begin
-    if (!rst_n)         playing <= 1'b0;
-    else if (inp_start) playing <= 1'b1;
-    else if (inp_stop)  playing <= 1'b0;
-  end
+   if (!rst_n) begin
+      playing   <= 1'b0;
+      st_sync   <= 2'b00;  sp_sync <= 2'b00;
+      tempo_cnt <= 4'd0;
+      play_col  <= 5'd0;
+      arp_idx   <= 3'd0;
+   end else begin
+      st_sync <= {st_sync[0], inp_start};
+      sp_sync <= {sp_sync[0], inp_stop};
+
+      if (sp_sync[1]) begin                       // stop
+         playing <= 1'b0;
+      end
+      else if (st_sync[1] && !playing) begin      // start: from the first cell
+         playing   <= 1'b1;
+         play_col  <= 5'd0;
+         tempo_cnt <= 4'd0;
+      end
+      else if (playing && frame_start) begin      // once per frame
+         if (tempo_cnt == 4'd14) begin            // every 15 frames: next cell
+            tempo_cnt <= 4'd0;
+            play_col <= (play_col == 5'd19) ? 5'd0 : play_col + 5'd1;
+         end else begin
+            tempo_cnt <= tempo_cnt + 4'd1;
+         end
+      end
+
+      // Free trick: copy the note when the screen draws the playhead cell
+      if (video_active && pix_row == play_row && pix_col == play_col)
+               // Free trick: copy the 6 notes while the screen draws the playhead column
+      if (video_active && pix_col == play_col)
+         col_notes[pix_row] <= grid_mem[{pix_row, pix_col}];
+
+      // Arpeggio: next note every frame, skip empty cells quickly
+      if (frame_start || col_notes[arp_idx] == 5'd0)
+         arp_idx <= (arp_idx == 3'd5) ? 3'd0 : arp_idx + 3'd1;
+   end
+end
 
   reg [1:0] u_sync, d_sync, l_sync, r_sync, sel_sync;   // synchroniseurs pour les entrées externes
   reg       u_prev, d_prev, l_prev, r_prev, sel_prev;   // valeur au cycle précédent
@@ -119,7 +162,15 @@ reg playing;
         end
     end   
 end
+// ---------------- Sound ----------------
+wire [4:0] arp_note = playing ? col_notes[arp_idx] : 5'd0;   // 0 = silence
 
+counter tone_gen (
+    .out  (audio),
+    .clk  (clk),
+    .reset(~rst_n),
+    .note (arp_note)
+);
 wire in_box    = pix_x >= cur_x       && pix_x < cur_x + 10'd32
               && pix_y >= cur_y       && pix_y < cur_y + 10'd80;
 
@@ -127,6 +178,8 @@ wire inner_box = pix_x >= cur_x + 10'd4 && pix_x < cur_x + 10'd28
               && pix_y >= cur_y + 10'd4 && pix_y < cur_y + 10'd76;
 
 wire border    = in_box && !inner_box;
+wire play_border = playing && pix_col == play_col
+                && (cell_x < 5'd4 || cell_x >= 5'd28 || cell_y < 7'd4 || cell_y >= 7'd76);
 
 wire grid_line = (cell_x == 0) || (cell_y == 0);
 wire in_digit = cell_x >= 5'd8  && cell_x < 5'd24
@@ -172,9 +225,8 @@ end
 
 wire digit_pixel = in_digit && !empty && digit_bits[7 - dig_col];
 
-assign R = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[5:4] : 2'b11;
-assign G = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[3:2] : 2'b11;
-assign B = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 :  grid_line ? 2'b00 : !empty ? rgb[1:0] : 2'b11;
-
+assign R = !video_active ? 2'b00 : border ? 2'b10 : play_border ? 2'b11 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[5:4] : 2'b11;
+assign G = !video_active ? 2'b00 : border ? 2'b10 : play_border ? 2'b00 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[3:2] : 2'b11;
+assign B = !video_active ? 2'b00 : border ? 2'b10 : play_border ? 2'b00 : digit_pixel ? 2'b00 : grid_line ? 2'b00 : !empty ? rgb[1:0] : 2'b11;
 endmodule
 `endif
