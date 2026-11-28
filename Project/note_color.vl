@@ -1,0 +1,33 @@
+`ifndef note_color
+`define note_color
+
+
+module note_color (
+    input wire [4:0] note,
+    output reg [5:0] rgb,
+    output wire octave,
+    output wire empty
+);
+
+assign empty = (note == 5'd0);
+assign       octave  = (note > 5'd12);                    // 1 = second octave
+wire [3:0] semitone = octave ? note - 5'd13 : note - 5'd1; // 0..11
+
+always@(*) begin
+    case(semitone)
+        4'd0: rgb = 6'b10_00_11;
+        4'd0: rgb = 6'b01_00_11;
+        4'd0: rgb = 6'b00_00_11;
+        4'd0: rgb = 6'b10_01_11;
+        4'd0: rgb = 6'b10_10_11;
+        4'd0: rgb = 6'b10_11_11;
+        4'd0: rgb = 6'b10_11_10;
+        4'd0: rgb = 6'b10_11_01;
+        4'd0: rgb = 6'b10_11_00;
+        4'd0: rgb = 6'b01_11_00;
+        4'd0: rgb = 6'b10_11_00;
+        4'd0: rgb = 6'b11_11_00;
+        default: rgb= 6'b00_00_00;
+end
+endmodule
+`endif
