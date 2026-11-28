@@ -10,14 +10,14 @@ Octave 0 :
 Do, Do#, Ré, Ré#, Mi, Fa, Fa#, Sol, Sol#, La, La#, Si
 
 Octave 1 :
-Do, Do#, Ré, Ré#, Mi, Fa, Fa#, Sol, Sol#, La, La#, 
+Do, Do#, Ré, Ré#, Mi, Fa, Fa#, Sol, Sol#, La, La#, Si
 
 Comment faire:
 
 Modules:
 Main -> 
 1) Donne une note à une couleur
-2) Joue la note
+2) Notes
 3) Pose une couleur
 4) Sélectionne une couleur
 5) Affichage
