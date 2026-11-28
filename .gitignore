@@ -3,6 +3,7 @@
 *.vcd
 *.out
 counter
+Tutos
+*.exe
 
-/tutos/
 
