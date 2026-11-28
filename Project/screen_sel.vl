@@ -73,13 +73,13 @@ module sel_vga (
         r_prev <= r_sync[1];
 
          if (u_rise)
-             cury_y <= cury_y + 10'd48;
+             cury_y <= cury_y + 10'd24;
          else if (d_rise)
-             cury_y <= cury_y - 10'd48;
+             cury_y <= cury_y - 10'd24;
          else if (l_rise)
-             cury_y <= curx_y - 10'd64;
+             cury_y <= curx_y - 10'd32;
          else if (r_rise)
-             curx_y <= curx_y + 10'd64;
+             curx_y <= curx_y + 10'd32;
      end
   end   
  
