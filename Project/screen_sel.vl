@@ -47,6 +47,16 @@ module sel_vga (
   wire inp_r = ui_in[3];
   wire inp_sel = ui_in[4];
   wire inp_rst = ui_in[5];
+  wire inp_start = ui_in[6];
+  wire inp_stop  = ui_in[7];
+
+
+reg playing;
+  always @(posedge clk) begin
+    if (!rst_n)         playing <= 1'b0;
+    else if (inp_start) playing <= 1'b1;
+    else if (inp_stop)  playing <= 1'b0;
+  end
 
   reg [1:0] u_sync, d_sync, l_sync, r_sync, sel_sync;   // synchroniseurs pour les entrées externes
   reg       u_prev, d_prev, l_prev, r_prev, sel_prev;   // valeur au cycle précédent
