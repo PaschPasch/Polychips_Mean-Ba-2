@@ -1,0 +1,32 @@
+`timescale 1ns/1ps
+
+module counter_test;
+  reg clk = 0;
+  reg reset = 1;
+  reg [4:0] note = 0;
+  wire out;
+
+  counter dut (.out(out), .clk(clk), .reset(reset), .note(note));
+
+  always #19.86 clk = ~clk;
+
+  real t1, t2;
+
+  task measure;
+    begin
+      @(posedge out); t1 = $realtime;
+      @(posedge out); t2 = $realtime;
+      $display("note %0d: %0.2f Hz", note, 1.0e9 / (t2 - t1));
+    end
+  endtask
+
+  initial begin
+    #100 reset = 0;
+    note = 22; measure;
+    note = 1;  measure;
+    note = 24; measure;
+    note = 0; #1000000;
+    $display("note 0: out = %b (expect 0)", out);
+    $finish;
+  end
+endmodule
