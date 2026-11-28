@@ -1,0 +1,93 @@
+`ifndef SCREEN_SEL
+`define SCREEN_SEL
+
+module sel_vga (
+    input  wire [7:0] ui_in,    // Dedicated inputs
+    output wire [7:0] uo_out,   // Dedicated outputs
+    input  wire [7:0] uio_in,   // IOs: Input path
+    output wire [7:0] uio_out,  // IOs: Output path
+    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
+    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
+    input  wire       clk,      // clock
+    input  wire       rst_n     // reset_n - low to reset
+);
+
+  // Unused outputs assigned to 0.
+  assign uio_out = 0;
+  assign uio_oe  = 0;
+
+  wire _unused_ok = &{ena, ui_in[1:0]};
+
+  wire hsync;
+  wire vsync;
+  reg [1:0] R;
+  reg [1:0] G;
+  reg [1:0] B;
+  wire video_active;
+  wire [9:0] pix_x;
+  wire [9:0] pix_y;
+  wire [9:0] curx_x;
+  wire [9:0] curx_y;
+ 
+  assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
+
+  hvsync_generator vga_sync_gen (
+      .clk(clk),
+      .reset(~rst_n),
+      .hsync(hsync),
+      .vsync(vsync),
+      .display_on(video_active),
+      .hpos(curx_x),
+      .vpos(curx_y)
+  );
+
+  wire inp_u = ui_in[7];
+  wire inp_d = ui_in[6];
+  wire inp_l = ui_in[5];
+  wire inp_r = ui_in[4];
+  wire inp_sel = ui_in[3];
+  wire inp_rst = ui_in[2];
+
+  reg [2:0] u_sync, d_sync, l_sync, r_sync;   // synchroniseurs pour les entrées externes
+  reg       u_prev, d_prev, l_prev, r_prev;   // valeur au cycle précédent
+ 
+  wire u_rise = u_sync[1] & ~u_prev;
+  wire d_rise = d_sync[1] & ~d_prev;
+  wire l_rise = l_sync[1] & ~l_prev;
+  wire r_rise = r_sync[1] & ~r_prev;
+ 
+  always @(posedge clk) begin
+     if (!rst_n) begin
+        piy_y  <= 0;
+        u_sync <= 0;  d_sync <= 0; l_sync <= 0;  r_sync <= 0;
+        u_sync <= 0;  d_sync <= 0; l_sync <= 0;  r_sync <= 0;
+     end else begin
+        // 2 bascules en série : évite la métastabilité sur un bouton asynchrone
+        u_sync <= {u_sync[0], inp_u};
+        d_sync <= {d_sync[0], inp_d};
+        l_sync <= {l_sync[0], inp_l};
+        r_sync <= {r_sync[0], inp_r};
+        u_prev <= u_sync[1];
+        d_prev <= d_sync[1];
+        l_prev <= l_sync[1];
+        r_prev <= r_sync[1];
+
+         if (u_rise)
+             cury_y <= cury_y + 10'd48;
+         else if (d_rise)
+             cury_y <= cury_y - 10'd48;
+         else if (l_rise)
+             cury_y <= curx_y - 10'd64;
+         else if (r_rise)
+             curx_y <= curx_y + 10'd64;
+     end
+  end   
+ 
+ 
+
+  
+
+  
+  
+  
+`endif
