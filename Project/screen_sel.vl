@@ -16,8 +16,6 @@ module sel_vga (
   assign uio_out = 0;
   assign uio_oe  = 0;
 
-  wire _unused_ok = &{ena, ui_in[1:0]};
-
   wire hsync;
   wire vsync;
   reg [1:0] R;
@@ -26,8 +24,8 @@ module sel_vga (
   wire video_active;
   wire [9:0] pix_x;
   wire [9:0] pix_y;
-  wire [9:0] curx_x;
-  wire [9:0] curx_y;
+  reg [9:0] cur_x;           // where the box is (driven by the buttons)
+  reg [9:0] cur_y;
  
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
@@ -37,30 +35,31 @@ module sel_vga (
       .hsync(hsync),
       .vsync(vsync),
       .display_on(video_active),
-      .hpos(curx_x),
-      .vpos(curx_y)
+      .hpos(pix_x),
+      .vpos(pix_y)
   );
 
-  wire inp_u = ui_in[7];
-  wire inp_d = ui_in[6];
-  wire inp_l = ui_in[5];
-  wire inp_r = ui_in[4];
-  wire inp_sel = ui_in[3];
-  wire inp_rst = ui_in[2];
+  wire inp_u = ui_in[0];
+  wire inp_d = ui_in[1];
+  wire inp_l = ui_in[2];
+  wire inp_r = ui_in[3];
+  wire inp_sel = ui_in[4];
+  wire inp_rst = ui_in[5];
 
-  reg [2:0] u_sync, d_sync, l_sync, r_sync;   // synchroniseurs pour les entrées externes
+  reg [1:0] u_sync, d_sync, l_sync, r_sync;   // synchroniseurs pour les entrées externes
   reg       u_prev, d_prev, l_prev, r_prev;   // valeur au cycle précédent
  
   wire u_rise = u_sync[1] & ~u_prev;
   wire d_rise = d_sync[1] & ~d_prev;
   wire l_rise = l_sync[1] & ~l_prev;
   wire r_rise = r_sync[1] & ~r_prev;
- 
+
+  wire _unused_ok = &{ena, uio_in, ui_in[6:7], inp_sel, inp_rst};
+
   always @(posedge clk) begin
-     if (!rst_n) begin
-        piy_y  <= 0;
-        u_sync <= 0;  d_sync <= 0; l_sync <= 0;  r_sync <= 0;
-        u_sync <= 0;  d_sync <= 0; l_sync <= 0;  r_sync <= 0;
+     if (!rst_n || inp_rst) begin
+        cur_x  <= 0;  cur_y  <= 0;
+        u_prev <= 0;  d_prev <= 0;  l_prev <= 0;  r_prev <= 0;
      end else begin
         // 2 bascules en série : évite la métastabilité sur un bouton asynchrone
         u_sync <= {u_sync[0], inp_u};
@@ -72,22 +71,31 @@ module sel_vga (
         l_prev <= l_sync[1];
         r_prev <= r_sync[1];
 
-         if (u_rise)
-             cury_y <= cury_y + 10'd48;
-         else if (d_rise)
-             cury_y <= cury_y - 10'd48;
-         else if (l_rise)
-             cury_y <= curx_y - 10'd64;
-         else if (r_rise)
-             curx_y <= curx_y + 10'd64;
-     end
-  end   
- 
- 
+        if (u_rise && cur_y >= 10'd60)
+            cur_y <= cur_y - 10'd60;              // up = smaller y
+        else if (d_rise && cur_y <= 10'd480 - 10'd120)
+            cur_y <= cur_y + 10'd60;
+        else if (l_rise && cur_x >= 10'd32)
+            cur_x <= cur_x - 10'd32;
+        else if (r_rise && cur_x <= 10'd640 - 10'd64)
+            cur_x <= cur_x + 10'd32;
+    end   
+end
 
-  
+wire in_box    = pix_x >= cur_x       && pix_x < cur_x + 10'd32
+              && pix_y >= cur_y       && pix_y < cur_y + 10'd60;
 
-  
-  
-  
+wire inner_box = pix_x >= cur_x + 10'd4 && pix_x < cur_x + 10'd28
+              && pix_y >= cur_y + 10'd4 && pix_y < cur_y + 10'd56;
+
+wire border    = in_box && !inner_box;
+
+wire grid_line = (pix_x[4:0] == 0) || (pix_y % 60 == 0);
+
+assign R = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00 : 2'b11;
+assign G = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00 : 2'b11;
+assign B = !video_active ? 2'b00 : border ? 2'b10 : grid_line ? 2'b00: 2'b11;
+ 
+endmodule
 `endif
+
