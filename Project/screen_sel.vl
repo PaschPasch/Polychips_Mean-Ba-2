@@ -27,7 +27,15 @@ module sel_vga (
   reg [9:0] cur_x;           // where the box is (driven by the buttons)
   reg [9:0] cur_y;
   wire [4:0] cell_x = (pix_x[4:0]);
-  wire [5:0] cell_y = (pix_y % 60);
+  wire [6:0] cell_y = (pix_y % 80);
+  wire [4:0] cur_col = cur_x[9:5];      // colonne du curseur (0..19)
+  wire [2:0] cur_row = cur_y / 80;      // ligne du curseur   (0..7)
+  wire [4:0] pix_col = pix_x[9:5];      // colonne dessinée   (0..19)
+  wire [2:0] pix_row = pix_y / 80;      // ligne dessinée     (0..7)
+
+  reg [4:0] grid_mem [0:255];
+  reg       clearing;        // 1 pendant qu'on vide la mémoire
+  reg [7:0] clr_addr;        // case en train d'être vidée
  
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
@@ -69,13 +77,14 @@ reg playing;
 
   wire _unused_ok = &{ena, uio_in, ui_in[7:6], inp_rst};
 
-  reg [4:0] sel_note;
   
 
   always @(posedge clk) begin
      if (!rst_n || inp_rst) begin
+        clearing <= 1'b1;          // on videra la mémoire juste après le reset
+        clr_addr <= 8'd0;
         cur_x  <= 0;  cur_y  <= 0;
-        sel_prev <= 0;  sel_note <= 0;
+        sel_prev <= 0;
         u_prev <= 0;  d_prev <= 0;  l_prev <= 0;  r_prev <= 0;
      end else begin
         // 2 bascules en série : évite la métastabilité sur un bouton asynchrone
@@ -90,33 +99,41 @@ reg playing;
         r_prev <= r_sync[1];
         sel_prev <= sel_sync[1];
 
-        if (u_rise && cur_y >= 10'd60)
-            cur_y <= cur_y - 10'd60;              // up = smaller y
-        else if (d_rise && cur_y <= 10'd480 - 10'd120)
-            cur_y <= cur_y + 10'd60;
+        if (u_rise && cur_y >= 10'd80)
+            cur_y <= cur_y - 10'd80;              // up = smaller y
+        else if (d_rise && cur_y <= 10'd480 - 10'd160)
+            cur_y <= cur_y + 10'd80;
         else if (l_rise && cur_x >= 10'd32)
             cur_x <= cur_x - 10'd32;
         else if (r_rise && cur_x <= 10'd640 - 10'd64)
             cur_x <= cur_x + 10'd32;
-        if (sel_rise)
-            sel_note <= (sel_note == 5'd24) ? 5'd1 : sel_note + 5'd1;
+        if (clearing) begin                       // une case vidée par cycle
+            grid_mem[clr_addr] <= 5'd0;
+            clr_addr <= clr_addr + 8'd1;
+            if (clr_addr == 8'd255)
+                clearing <= 1'b0;
+        end
+        else if (sel_rise) begin
+            grid_mem[{cur_row, cur_col}] <= (grid_mem[{cur_row, cur_col}] == 5'd24) ? 5'd1
+                                           : grid_mem[{cur_row, cur_col}] + 5'd1;
+        end
     end   
 end
 
 wire in_box    = pix_x >= cur_x       && pix_x < cur_x + 10'd32
-              && pix_y >= cur_y       && pix_y < cur_y + 10'd60;
+              && pix_y >= cur_y       && pix_y < cur_y + 10'd80;
 
 wire inner_box = pix_x >= cur_x + 10'd4 && pix_x < cur_x + 10'd28
-              && pix_y >= cur_y + 10'd4 && pix_y < cur_y + 10'd56;
+              && pix_y >= cur_y + 10'd4 && pix_y < cur_y + 10'd76;
 
 wire border    = in_box && !inner_box;
 
 wire grid_line = (cell_x == 0) || (cell_y == 0);
 wire in_digit = cell_x >= 5'd8  && cell_x < 5'd24
-             && cell_y >= 6'd22 && cell_y < 6'd38;
+             && cell_y >= 6'd32 && cell_y < 6'd48;
 
 wire [4:0] dx = cell_x - 5'd8;    // 0..15 inside the digit
-wire [5:0] dy = cell_y - 6'd22;   // 0..15 inside the digit
+wire [5:0] dy = cell_y - 6'd32;   // 0..15 inside the digit
 
 wire [2:0] dig_col = dx[3:1];     // 0..7 : column of the 8x8 digit
 wire [2:0] dig_row = dy[3:1];     // 0..7 : row of the 8x8 digit
@@ -125,7 +142,7 @@ wire [5:0] rgb;
 wire octave, empty;
 
 note_color nc (
-    .note  (in_box ? sel_note : 5'd0),   // cursor cell: the note; elsewhere: empty
+    .note(grid_mem[{pix_row, pix_col}]),
     .rgb   (rgb),
     .octave(octave),
     .empty (empty)
@@ -161,4 +178,3 @@ assign B = !video_active ? 2'b00 : border ? 2'b10 : digit_pixel ? 2'b00 :  grid_
 
 endmodule
 `endif
-
